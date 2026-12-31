@@ -714,6 +714,11 @@ html[data-theme="dark"] .ht-lv[data-bang="1"]{background:#2A0F0A;color:#FFB3A5}
   .modal{height:100dvh}
 }
 
+/*__MOBILE_WRAP_FIX_V1__*/
+@media (max-width:760px){
+  .ht-sub{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.25}
+}
+
 </style>
 </head>
 <body>
@@ -1227,6 +1232,119 @@ window.IC_DATA = {
   ]
 };
 
+/*__COMMA_INPUT_V1__*/
+(function () {
+  if (window.__commaInputV1) return;
+  window.__commaInputV1 = true;
+  var proto = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+  function isAmount(el) {
+    if (!el || el.nodeType !== 1 || el.tagName !== 'INPUT') return false;
+    if (el.__commaOn) return true;
+    var t = (el.getAttribute('type') || 'text').toLowerCase();
+    if (t !== 'number' && t !== 'text') return false;
+    if (el.readOnly || el.disabled) return false;
+    if (el.hasAttribute('data-comma-off')) return false;
+    if (el.hasAttribute('data-comma')) return el.getAttribute('data-comma') !== '0';
+    var a = el.getAttribute('aria-label') || '';
+    if (!a) return false;
+    if (/환율|퍼센트|%|요율|세율|관리비율|수수료율/.test(a)) return false;
+    return /\((?:원|만\s?원|천\s?원)/.test(a);
+  }
+  function clean(v) {
+    var s = String(v == null ? '' : v);
+    var neg = /^\s*-/.test(s);
+    var d = s.replace(/[^0-9]/g, '').replace(/^0+(?=\d)/, '');
+    if (!d) return '';
+    return (neg ? '-' : '') + d;
+  }
+  function fmt(d) {
+    if (!d) return '';
+    var neg = d.charAt(0) === '-';
+    var digits = d.replace(/[^0-9]/g, '');
+    if (!digits) return '';
+    var s = digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    return (neg ? '-' : '') + s;
+  }
+  function apply(el) {
+    if (el.__commaOn || !isAmount(el)) return;
+    el.__commaOn = true;
+    var raw = clean(proto.get.call(el) || '');
+    el.__raw = raw;
+    try {
+      Object.defineProperty(el, 'value', {
+        configurable: true,
+        get: function () { return el.__raw; },
+        set: function (v) {
+          el.__raw = clean(v);
+          var out = fmt(el.__raw);
+          if (proto.get.call(el) !== out) proto.set.call(el, out);
+        }
+      });
+    } catch (e) { el.__commaOn = false; return; }
+    if ((el.getAttribute('type') || '').toLowerCase() === 'number') {
+      el.setAttribute('type', 'text');
+      if (!el.getAttribute('inputmode')) el.setAttribute('inputmode', 'numeric');
+    }
+    var out = fmt(raw);
+    if (proto.get.call(el) !== out) proto.set.call(el, out);
+  }
+  function digitsBefore(str, pos) {
+    return str.slice(0, pos).replace(/[^0-9]/g, '').length;
+  }
+  function reformat(el) {
+    var native = proto.get.call(el) || '';
+    var pos = null;
+    try { pos = el.selectionStart; } catch (e) {}
+    var raw = clean(native);
+    var out = fmt(raw);
+    el.__raw = raw;
+    if (out !== native) {
+      var db = pos == null ? null : digitsBefore(native, pos);
+      proto.set.call(el, out);
+      if (db != null && document.activeElement === el) {
+        var p = 0, cnt = 0;
+        if (out.charAt(0) === '-' && db === 0) p = 1;
+        while (p < out.length && cnt < db) { if (/[0-9]/.test(out.charAt(p))) cnt++; p++; }
+        try { el.setSelectionRange(p, p); } catch (e) {}
+      }
+    }
+  }
+  function onEvent(e) {
+    var el = e.target;
+    if (!el || el.nodeType !== 1 || el.tagName !== 'INPUT') return;
+    if (!el.__commaOn) { if (!isAmount(el)) return; apply(el); if (!el.__commaOn) return; }
+    reformat(el);
+  }
+  document.addEventListener('input', onEvent, true);
+  document.addEventListener('change', onEvent, true);
+  document.addEventListener('focusin', function (e) {
+    var el = e.target;
+    if (el && el.nodeType === 1 && el.tagName === 'INPUT' && !el.__commaOn && isAmount(el)) apply(el);
+  }, true);
+  function scan(root) {
+    if (!root) return;
+    if (root.nodeType === 1 && root.tagName === 'INPUT') { apply(root); return; }
+    if (!root.querySelectorAll) return;
+    var list = root.querySelectorAll('input');
+    for (var i = 0; i < list.length; i++) apply(list[i]);
+  }
+  function boot() {
+    scan(document);
+    if (window.MutationObserver) {
+      var mo = new MutationObserver(function (muts) {
+        for (var i = 0; i < muts.length; i++) {
+          var ad = muts[i].addedNodes;
+          for (var j = 0; j < ad.length; j++) if (ad[j].nodeType === 1) scan(ad[j]);
+        }
+      });
+      mo.observe(document.body || document.documentElement, { childList: true, subtree: true });
+    }
+  }
+  window.__commaInputV1Api = { fmt: fmt, clean: clean, isAmount: isAmount };
+  if (document.body) boot();
+  else document.addEventListener('DOMContentLoaded', boot);
+})();
+/*__END_COMMA_INPUT__*/
 /* ============================================================
    로켓 오피스 · 인테리어 견적·공정·기성 정산 보드 (24호 체험 데모) — app.js
    · 시공사·리모델링 업체 사장님용 내부 원가 · 기성 · 하도급 정산 (도면 물량산출 적산은 범위 밖)
